@@ -4,6 +4,8 @@
 //
 #define IDC_MYICON                      2
 #define IDC_TEXTBOX_EDIT				101
+#define IDADD                           200
+#define IDEXIT						    201
 #define IDD_DIAB_DIALOG                 102
 #define IDS_APP_TITLE                   103
 #define IDD_ABOUTBOX                    103

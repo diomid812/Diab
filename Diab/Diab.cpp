@@ -3,8 +3,14 @@
 #include "Diab.h"
 #include <cstdio>
 #include "Resource.h"
+#include <vector>
+#include <string>
 
 #define MAX_LOADSTRING 100 //макс длинна буфера для строки
+//my stuff varuables
+std::vector<int> entry;
+std::wstring aentry;
+//
 
 // Глобальные переменные:q
 HINSTANCE hInst;  // текущий экземпляр
@@ -108,12 +114,21 @@ INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
         return (INT_PTR)TRUE;
 
     case WM_COMMAND:
-        if (LOWORD(wParam) == IDOK)
+        if (LOWORD(wParam) == IDADD)
         {
-            EndDialog(hDlg, LOWORD(wParam));
+            HWND hEdit = GetDlgItem(hDlg, IDC_TEXTBOX_EDIT);
+            int len = GetWindowTextLengthW(hEdit);
+            if (len > 0)
+            {
+                std::wstring aentry(len + 1, L'\0');
+                GetWindowTextW(hEdit, &aentry[0], len + 1);
+                aentry.resize(len);
+
+                SetWindowTextW(GetDlgItem(GetParent(hDlg), IDC_BUTTON4), aentry.c_str());
+            }
             return (INT_PTR)TRUE;
         }
-        else if (LOWORD(wParam) == IDCANCEL) {
+        else if (LOWORD(wParam) == IDEXIT) {
             EndDialog(hDlg, LOWORD(wParam));
             return (INT_PTR)TRUE;
         }
