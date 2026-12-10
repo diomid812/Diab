@@ -5,9 +5,12 @@
 #include "Resource.h"
 #include <vector>
 #include <string>
+#include "commctrl.h"
+#pragma comment(lib, "comctl32.lib")
+
 
 #define MAX_LOADSTRING 100 //макс длинна буфера для строки
-//my stuff varuables
+//stuff
 std::vector<int> entry;
 std::wstring aentry;
 //
@@ -32,10 +35,41 @@ INT_PTR CALLBACK MainDlgProc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPar
     switch (message)
     {
     case WM_INITDIALOG:
+    {
         LoadStringW(hInst, IDS_APP_TITLE, szTitle, MAX_LOADSTRING);
         SetWindowTextW(hDlg, szTitle);
         ShowWindow(hDlg, SW_MAXIMIZE);
+        HWND hList = GetDlgItem(hDlg, IDC_LIST1);
+        ListView_SetExtendedListViewStyle(hList, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
+        LVCOLUMN lvc = { 0 };
+        lvc.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
+        lvc.pszText = const_cast<LPTSTR>(L"Time and date");
+        lvc.cx = 140;
+        ListView_InsertColumn(hList, 0, &lvc);
+
+        lvc.pszText = const_cast<LPTSTR>(TEXT("Sugar"));
+        lvc.cx = 80;
+        ListView_InsertColumn(hList, 1, &lvc);
+
+        lvc.pszText = const_cast<LPTSTR>(TEXT("ХЕ"));
+        lvc.cx = 80;
+        ListView_InsertColumn(hList, 2, &lvc);
+
+        lvc.pszText = const_cast<LPTSTR>(TEXT("ИЕ"));
+        lvc.cx = 80;
+        ListView_InsertColumn(hList, 3, &lvc);
+
+        LVITEM lvi = { 0 };
+        lvi.mask = LVIF_TEXT;
+        lvi.iItem = 0;
+        lvi.pszText = const_cast<LPTSTR>(TEXT("smthsmth"));
+        ListView_InsertItem(hList, &lvi);
+        ListView_SetItemText(hList, 0, 1, const_cast<LPTSTR>(TEXT("25")));
+        ListView_SetItemText(hList, 0, 2, const_cast<LPTSTR>(TEXT("239")));
+        ListView_SetItemText(hList, 0, 3, const_cast<LPTSTR>(TEXT("asd")));
+
         return (INT_PTR)TRUE;
+    }
 
     case WM_COMMAND:
         switch (LOWORD(wParam))
@@ -57,6 +91,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
     _In_ LPWSTR    lpCmdLine,
     _In_ int       nCmdShow)
 {
+    INITCOMMONCONTROLSEX icex;
+    icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
+    icex.dwICC = ICC_LISTVIEW_CLASSES;
+    InitCommonControlsEx(&icex);
     UNREFERENCED_PARAMETER(hPrevInstance);
     UNREFERENCED_PARAMETER(lpCmdLine);
     UNREFERENCED_PARAMETER(nCmdShow);
@@ -124,7 +162,7 @@ INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
                 GetWindowTextW(hEdit, &aentry[0], len + 1);
                 aentry.resize(len);
 
-                SetWindowTextW(GetDlgItem(GetParent(hDlg), IDC_BUTTON4), aentry.c_str());
+                //SetWindowTextW(GetDlgItem(GetParent(hDlg), IDC_BUTTON4), aentry.c_str());
             }
             return (INT_PTR)TRUE;
         }
