@@ -12,7 +12,7 @@
 #define MAX_LOADSTRING 100 //макс длинна буфера для строки
 //stuff
 std::vector<int> entry;
-std::wstring aentry;
+
 //
 
 // Глобальные переменные:q
@@ -59,15 +59,9 @@ INT_PTR CALLBACK MainDlgProc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPar
         lvc.cx = 80;
         ListView_InsertColumn(hList, 3, &lvc);
 
-        LVITEM lvi = { 0 };
-        lvi.mask = LVIF_TEXT;
-        lvi.iItem = 0;
-        lvi.pszText = const_cast<LPTSTR>(TEXT("smthsmth"));
-        ListView_InsertItem(hList, &lvi);
-        ListView_SetItemText(hList, 0, 1, const_cast<LPTSTR>(TEXT("25")));
-        ListView_SetItemText(hList, 0, 2, const_cast<LPTSTR>(TEXT("239")));
-        ListView_SetItemText(hList, 0, 3, const_cast<LPTSTR>(TEXT("asd")));
-
+        lvc.pszText = const_cast<LPTSTR>(TEXT("Note"));
+        lvc.cx = 180;
+        ListView_InsertColumn(hList, 4, &lvc);
         return (INT_PTR)TRUE;
     }
 
@@ -93,7 +87,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 {
     INITCOMMONCONTROLSEX icex;
     icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
-    icex.dwICC = ICC_LISTVIEW_CLASSES;
+    icex.dwICC = ICC_LISTVIEW_CLASSES | ICC_DATE_CLASSES;
+
     InitCommonControlsEx(&icex);
     UNREFERENCED_PARAMETER(hPrevInstance);
     UNREFERENCED_PARAMETER(lpCmdLine);
@@ -144,32 +139,73 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
 }
 INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
+    std::wstring entry1, entry2, entry3;
+    HWND hWndDTP = GetDlgItem(hDlg, IDC_DATETIMEPICKER2);
 
     UNREFERENCED_PARAMETER(lParam);
     switch (message)
     {
     case WM_INITDIALOG:
+        DateTime_SetFormat(hWndDTP, L"yyyy-MM-dd HH:mm:ss");
         return (INT_PTR)TRUE;
 
     case WM_COMMAND:
         if (LOWORD(wParam) == IDADD)
         {
+            HWND hMainDlg = GetWindow(hDlg, GW_OWNER);
+            HWND hList = GetDlgItem(hMainDlg, IDC_LIST1);
             HWND hEdit = GetDlgItem(hDlg, IDC_TEXTBOX_EDIT);
+            HWND hEdit2 = GetDlgItem(hDlg, IDC_TEXTBOX_EDIT2);
+            HWND hEdit3 = GetDlgItem(hDlg, IDC_TEXTBOX_EDIT3);
             int len = GetWindowTextLengthW(hEdit);
             if (len > 0)
             {
-                std::wstring aentry(len + 1, L'\0');
-                GetWindowTextW(hEdit, &aentry[0], len + 1);
-                aentry.resize(len);
-
-                //SetWindowTextW(GetDlgItem(GetParent(hDlg), IDC_BUTTON4), aentry.c_str());
+                entry1.resize(len + 1);
+                GetWindowTextW(hEdit, &entry1[0], len + 1);
+                entry1.resize(len);
             }
+            int len2 = GetWindowTextLengthW(hEdit2);
+            if (len2 > 0)
+            {
+                entry2.resize(len + 1);
+                GetWindowTextW(hEdit2, &entry2[0], len2 + 1);
+                entry2.resize(len2);
+            }
+            int len3 = GetWindowTextLengthW(hEdit3);
+            if (len3 > 0)
+            {
+                entry3.resize(len + 1);
+                GetWindowTextW(hEdit3, &entry3[0], len3 + 1);
+                entry3.resize(len3);
+            }
+            HWND hWndDTP = GetDlgItem(hDlg, IDC_DATETIMEPICKER2);
+            SYSTEMTIME st = { 0 };
+            if (DateTime_GetSystemtime(hWndDTP, &st) == GDT_VALID) {
+                wchar_t buf[128];
+                swprintf_s(buf, L"%02d/%02d/%04d %02d:%02d:%02d",
+                    st.wMonth, st.wDay, st.wYear,
+                    st.wHour, st.wMinute, st.wSecond);
+                LVITEM lvi = { 0 };
+                lvi.mask = LVIF_TEXT;
+                lvi.iItem = 0;
+                lvi.pszText = const_cast<LPTSTR>(buf);
+                int rowIndex = ListView_InsertItem(hList, &lvi);
+                ListView_SetItemText(hList, rowIndex, 1, const_cast<LPTSTR>(entry1.c_str()));
+                ListView_SetItemText(hList, rowIndex, 2, const_cast<LPTSTR>(entry2.c_str()));
+                ListView_SetItemText(hList, rowIndex, 3, const_cast<LPTSTR>(entry3.c_str()));
+            }
+
             return (INT_PTR)TRUE;
         }
         else if (LOWORD(wParam) == IDEXIT) {
             EndDialog(hDlg, LOWORD(wParam));
             return (INT_PTR)TRUE;
         }
+        else if (LOWORD(wParam) == IDCANCEL) {
+            EndDialog(hDlg, LOWORD(wParam));
+            return (INT_PTR)TRUE;
+        }
+
         break;
     }
 
