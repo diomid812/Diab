@@ -10,6 +10,7 @@
 #define IDD_ABOUTBOX                    103
 #define IDC_TEXTBOX_EDIT3               103
 #define IDM_ABOUT                       104
+#define IDC_TEXTBOX_EDIT4               104
 #define IDM_EXIT                        105
 #define IDI_DIAB                        107
 #define IDI_SMALL                       108

@@ -1,21 +1,33 @@
-﻿
-#include "framework.h"
+﻿#include "framework.h"
 #include "Diab.h"
 #include <cstdio>
 #include "Resource.h"
+#include <fstream>
+#include <sstream>
+#include <algorithm>
 #include <vector>
 #include <string>
 #include "commctrl.h"
 #pragma comment(lib, "comctl32.lib")
+#include <shellapi.h>
 
 
 #define MAX_LOADSTRING 100 //макс длинна буфера для строки
 //stuff
+struct DiabRecord {
+    std::wstring dateTime;
+    std::wstring sugar;
+    std::wstring xe;
+    std::wstring ie;
+    std::wstring note;
+};
+
+const std::string DATA_FILE = "records.csv";
 std::vector<int> entry;
 
 //
 
-// Глобальные переменные:q
+// Глобальные переменные:
 HINSTANCE hInst;  // текущий экземпляр
 WCHAR szTitle[MAX_LOADSTRING];  // Текст строки заголовка
 WCHAR szWindowClass[MAX_LOADSTRING];// имя класса главного окна
@@ -23,12 +35,104 @@ WCHAR szWindowClass[MAX_LOADSTRING];// имя класса главного ок
 // Отправить объявления функций, включенных в этот модуль кода:
 ATOM                MyRegisterClass(HINSTANCE hInstance);
 BOOL                InitInstance(HINSTANCE, int);
-//LRESULT CALLBACK    WndProc(HWND, UINT, WPARAM, LPARAM); dont need MainDlgProc instead
+
 INT_PTR CALLBACK    About(HWND, UINT, WPARAM, LPARAM);
-INT_PTR CALLBACK    Test(HWND, UINT, WPARAM, LPARAM);
 //ATOM - делает операцию неделимой, ничто не сможет вклиниться посередине создания/редактирования
 //LRESULT возвращает windows инфо о действиях внутри окна(нажатие кнопки, закрытие окна и т.д.)
 //зависит от типа сообщения uMsg
+
+//ЗАПИСЬ В ФАЙЛ
+
+//UTF-16 -> UTF-8
+std::string WStringToUtf8(const std::wstring& wstr) {
+    if (wstr.empty()) return std::string();
+    int sizeNeeded = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), (int)wstr.size(), nullptr, 0, nullptr, nullptr);
+    std::string strTo(sizeNeeded, 0);
+    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), (int)wstr.size(), &strTo[0], sizeNeeded, nullptr, nullptr);
+    return strTo;
+}
+
+//UTF-8 -> UTF-16
+std::wstring Utf8ToWString(const std::string& str) {
+    if (str.empty()) return std::wstring();
+    int sizeNeeded = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), (int)str.size(), nullptr, 0);
+    std::wstring wstrTo(sizeNeeded, 0);
+    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), (int)str.size(), &wstrTo[0], sizeNeeded);
+    return wstrTo;
+}
+
+void InsertRecordToList(HWND hList, const DiabRecord& rec) {
+    LVITEMW lvi = { 0 };
+    lvi.mask = LVIF_TEXT;
+    lvi.iItem = 0;
+    lvi.pszText = const_cast<LPWSTR>(rec.dateTime.c_str());
+
+    int rowIndex = ListView_InsertItem(hList, &lvi);
+    if (rowIndex != -1) {
+        ListView_SetItemText(hList, rowIndex, 1, const_cast<LPWSTR>(rec.sugar.c_str()));
+        ListView_SetItemText(hList, rowIndex, 2, const_cast<LPWSTR>(rec.xe.c_str()));
+        ListView_SetItemText(hList, rowIndex, 3, const_cast<LPWSTR>(rec.ie.c_str()));
+        ListView_SetItemText(hList, rowIndex, 4, const_cast<LPWSTR>(rec.note.c_str()));
+    }
+}
+
+void SaveRecordToFile(const DiabRecord& rec) {
+    // Заменяем ';' и переносы строк в комментарии, чтобы не сломать структуру CSV
+    std::wstring safeNote = rec.note;
+    std::replace(safeNote.begin(), safeNote.end(), L';', L',');
+    std::replace(safeNote.begin(), safeNote.end(), L'\n', L' ');
+    std::replace(safeNote.begin(), safeNote.end(), L'\r', L' ');
+
+    std::ofstream file(DATA_FILE, std::ios::app);
+    if (file.is_open()) {
+        file << WStringToUtf8(rec.dateTime) << ";"
+            << WStringToUtf8(rec.sugar) << ";"
+            << WStringToUtf8(rec.xe) << ";"
+            << WStringToUtf8(rec.ie) << ";"
+            << WStringToUtf8(safeNote) << "\n";
+    }
+}
+
+void LoadLastRecords(HWND hList, size_t count = 10) {
+    std::ifstream file(DATA_FILE);
+    if (!file.is_open()) return;
+    std::vector<DiabRecord> allRecords;
+    std::string line;
+    while (std::getline(file, line)) {
+        if (line.empty()) continue;
+        std::stringstream ss(line);
+        std::string item;
+        std::vector<std::string> tokens;
+        while (std::getline(ss, item, ';')) {
+            tokens.push_back(item);
+        }
+        if (tokens.size() >= 4) {
+            DiabRecord rec;
+            rec.dateTime = Utf8ToWString(tokens[0]);
+            rec.sugar = Utf8ToWString(tokens[1]);
+            rec.xe = Utf8ToWString(tokens[2]);
+            rec.ie = Utf8ToWString(tokens[3]);
+            rec.note = (tokens.size() >= 5) ? Utf8ToWString(tokens[4]) : L"";
+            allRecords.push_back(rec);
+        }
+    }
+    size_t startIdx = (allRecords.size() > count) ? (allRecords.size() - count) : 0;
+    for (size_t i = startIdx; i < allRecords.size(); ++i) {
+        InsertRecordToList(hList, allRecords[i]);
+    }
+}
+
+std::wstring GetEditText(HWND hDlg, int controlID) {
+    HWND hEdit = GetDlgItem(hDlg, controlID);
+    int len = GetWindowTextLengthW(hEdit);
+    if (len <= 0) return L"";
+    std::wstring text(len + 1, L'\0');
+    GetWindowTextW(hEdit, &text[0], len + 1);
+    text.resize(len);
+    return text;
+}
+
+//Главное окно
 INT_PTR CALLBACK MainDlgProc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
     UNREFERENCED_PARAMETER(lParam);
@@ -43,11 +147,11 @@ INT_PTR CALLBACK MainDlgProc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPar
         ListView_SetExtendedListViewStyle(hList, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
         LVCOLUMN lvc = { 0 };
         lvc.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
-        lvc.pszText = const_cast<LPTSTR>(L"Time and date");
+        lvc.pszText = const_cast<LPTSTR>(L"Дата и время");
         lvc.cx = 140;
         ListView_InsertColumn(hList, 0, &lvc);
 
-        lvc.pszText = const_cast<LPTSTR>(TEXT("Sugar"));
+        lvc.pszText = const_cast<LPTSTR>(TEXT("Сахар"));
         lvc.cx = 80;
         ListView_InsertColumn(hList, 1, &lvc);
 
@@ -59,9 +163,12 @@ INT_PTR CALLBACK MainDlgProc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPar
         lvc.cx = 80;
         ListView_InsertColumn(hList, 3, &lvc);
 
-        lvc.pszText = const_cast<LPTSTR>(TEXT("Note"));
-        lvc.cx = 180;
+        lvc.pszText = const_cast<LPTSTR>(TEXT("Комментарий"));
+        lvc.cx = 186;
         ListView_InsertColumn(hList, 4, &lvc);
+
+        LoadLastRecords(hList, 10);
+
         return (INT_PTR)TRUE;
     }
 
@@ -74,7 +181,27 @@ INT_PTR CALLBACK MainDlgProc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPar
         case IDC_BUTTON1:
             DialogBox(hInst, MAKEINTRESOURCE(IDD_ABOUTBOX), hDlg, About);
             break;
-        }
+        case IDC_BUTTON5: {
+            DWORD attrib = GetFileAttributesW(L"records.csv");
+            if (attrib == INVALID_FILE_ATTRIBUTES) {
+                MessageBoxW(hDlg, L"Записей еще нет. Сначала добавьте хотя бы одну запись.", L"Информация", MB_OK | MB_ICONINFORMATION);
+                break;
+            }
+            HINSTANCE res = ShellExecuteW(
+                hDlg,
+                L"open",
+                L"excel.exe",
+                L"records.csv",
+                nullptr,
+                SW_SHOWNORMAL
+            );
+            if ((INT_PTR)res <= 32) {
+                MessageBoxW(hDlg, L"Не удалось открыть файл records.csv.", L"Ошибка", MB_OK | MB_ICONERROR);
+            }
+            break;
+        }//Files
+
+        }//WCOMMAND
         break;
     }
     return (INT_PTR)FALSE;
@@ -139,7 +266,7 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
 }
 INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
-    std::wstring entry1, entry2, entry3;
+    std::wstring entry1, entry2, entry3,comm;
     HWND hWndDTP = GetDlgItem(hDlg, IDC_DATETIMEPICKER2);
 
     UNREFERENCED_PARAMETER(lParam);
@@ -154,30 +281,6 @@ INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
         {
             HWND hMainDlg = GetWindow(hDlg, GW_OWNER);
             HWND hList = GetDlgItem(hMainDlg, IDC_LIST1);
-            HWND hEdit = GetDlgItem(hDlg, IDC_TEXTBOX_EDIT);
-            HWND hEdit2 = GetDlgItem(hDlg, IDC_TEXTBOX_EDIT2);
-            HWND hEdit3 = GetDlgItem(hDlg, IDC_TEXTBOX_EDIT3);
-            int len = GetWindowTextLengthW(hEdit);
-            if (len > 0)
-            {
-                entry1.resize(len + 1);
-                GetWindowTextW(hEdit, &entry1[0], len + 1);
-                entry1.resize(len);
-            }
-            int len2 = GetWindowTextLengthW(hEdit2);
-            if (len2 > 0)
-            {
-                entry2.resize(len + 1);
-                GetWindowTextW(hEdit2, &entry2[0], len2 + 1);
-                entry2.resize(len2);
-            }
-            int len3 = GetWindowTextLengthW(hEdit3);
-            if (len3 > 0)
-            {
-                entry3.resize(len + 1);
-                GetWindowTextW(hEdit3, &entry3[0], len3 + 1);
-                entry3.resize(len3);
-            }
             HWND hWndDTP = GetDlgItem(hDlg, IDC_DATETIMEPICKER2);
             SYSTEMTIME st = { 0 };
             if (DateTime_GetSystemtime(hWndDTP, &st) == GDT_VALID) {
@@ -185,16 +288,16 @@ INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
                 swprintf_s(buf, L"%02d/%02d/%04d %02d:%02d:%02d",
                     st.wMonth, st.wDay, st.wYear,
                     st.wHour, st.wMinute, st.wSecond);
-                LVITEM lvi = { 0 };
-                lvi.mask = LVIF_TEXT;
-                lvi.iItem = 0;
-                lvi.pszText = const_cast<LPTSTR>(buf);
-                int rowIndex = ListView_InsertItem(hList, &lvi);
-                ListView_SetItemText(hList, rowIndex, 1, const_cast<LPTSTR>(entry1.c_str()));
-                ListView_SetItemText(hList, rowIndex, 2, const_cast<LPTSTR>(entry2.c_str()));
-                ListView_SetItemText(hList, rowIndex, 3, const_cast<LPTSTR>(entry3.c_str()));
-            }
+                DiabRecord newRec;
+                newRec.dateTime = buf;
+                newRec.sugar = GetEditText(hDlg, IDC_TEXTBOX_EDIT);
+                newRec.xe = GetEditText(hDlg, IDC_TEXTBOX_EDIT2);
+                newRec.ie = GetEditText(hDlg, IDC_TEXTBOX_EDIT3);
+                newRec.note = GetEditText(hDlg, IDC_TEXTBOX_EDIT4);
 
+                InsertRecordToList(hList, newRec);
+                SaveRecordToFile(newRec);
+            }
             return (INT_PTR)TRUE;
         }
         else if (LOWORD(wParam) == IDEXIT) {
@@ -211,78 +314,3 @@ INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 
     return (INT_PTR)FALSE;
 }
-
-//
-//  ФУНКЦИЯ: WndProc(HWND, UINT, WPARAM, LPARAM)
-//
-//  ЦЕЛЬ: Обрабатывает сообщения в главном окне.
-//
-//  WM_COMMAND  - обработать меню приложения
-//  WM_PAINT    - Отрисовка главного окна
-//  WM_DESTROY  - отправить сообщение о выходе и вернуться
-//
-//LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
-//{
-//    switch (message)
-//    {
-//    case WM_COMMAND:
-//        {
-//            int wmId = LOWORD(wParam);
-//            // Разобрать выбор в меню:
-//            switch (wmId)
-//            {
-//            case IDM_ABOUT:
-//                DialogBox(hInst, MAKEINTRESOURCE(IDD_ABOUTBOX), hWnd, About);
-//                break;
-//            case IDM_EXIT:
-//                DestroyWindow(hWnd);
-//                break;
-//            default:
-//                return DefWindowProc(hWnd, message, wParam, lParam);
-//            }
-//        }
-//        break;
-//    case WM_PAINT:
-//        {
-//            PAINTSTRUCT ps;
-//            HDC hdc = BeginPaint(hWnd, &ps);
-//            // TODO: Добавьте сюда любой код прорисовки, использующий HDC...
-//            EndPaint(hWnd, &ps);
-//        }
-//        break;
-//    case WM_DESTROY:
-//        PostQuitMessage(0);
-//        break;
-//    default:
-//        return DefWindowProc(hWnd, message, wParam, lParam);
-//    }
-//    return 0;
-//}
-
-
-
-
-//Testing 
-//INT_PTR CALLBACK Test(HWND htest, UINT message, WPARAM wParam, LPARAM lParam)
-//{
-//    UNREFERENCED_PARAMETER(lParam);
-//    switch (message)
-//    {
-//    case WM_INITDIALOG:
-//        return (INT_PTR)TRUE;
-//
-//    case WM_COMMAND:
-//        if (LOWORD(wParam) == IDOK)
-//        {
-//            EndDialog(htest, LOWORD(wParam));
-//            return (INT_PTR)TRUE;
-//        }
-//        else if (LOWORD(wParam) == IDCANCEL) {
-//            EndDialog(htest, LOWORD(wParam));
-//            return (INT_PTR)TRUE;
-//        }
-//        break;
-//    }
-//
-//    return (INT_PTR)FALSE;
-//}
